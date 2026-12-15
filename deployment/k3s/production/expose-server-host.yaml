@@ -1,0 +1,30 @@
+# Chart 2.2.0 ships with webapp.enabled=false - the UI is served directly
+# from airbyte-server:8001 (see the chart's own NOTES.txt), not a separate
+# airbyte-webapp service. This is a NodePort Service pointing at the same
+# server pods, kept as a hand-maintained resource outside the helm release
+# (like nginx-*-host.yaml) so it survives `helm upgrade` untouched and gives
+# a stable port for access from the internal network instead of a
+# 127.0.0.1-only `kubectl port-forward` session.
+#
+# type: NodePort (not LoadBalancer): install-k3s.sh disables k3s's built-in
+# ServiceLB (--disable=traefik,servicelb), so LoadBalancer Services never
+# get an EXTERNAL-IP on this cluster - they sit at <pending> forever.
+# NodePort doesn't depend on ServiceLB, but k8s restricts it to 30000-32767
+# by default, which is why this is 30800 and not 8000.
+apiVersion: v1
+kind: Service
+metadata:
+  name: airbyte-server-nodeport
+  namespace: airbyte
+spec:
+  type: NodePort
+  selector:
+    airbyte: server
+    app.kubernetes.io/name: server
+    app.kubernetes.io/instance: airbyte
+  ports:
+    - port: 8001
+      targetPort: 8001
+      nodePort: 30800
+      protocol: TCP
+      name: http

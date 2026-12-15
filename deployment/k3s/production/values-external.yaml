@@ -1,0 +1,30 @@
+global:
+  database:
+    type: external
+    host: host.k3d.internal
+    port: 5433
+    name: airbyte_db
+    user: airbyte_user
+    password: airbyte_password
+    sslMode: disable
+
+env_vars:
+  SQL_TLS_ENABLED: "false"
+  SQL_TLS_DISABLE_HOST_VERIFICATION: "true"
+
+postgresql:
+  enabled: false
+
+temporal:
+  enabled: true
+  postgresql:
+    enabled: false
+
+  database:
+    engine: postgres12
+    host: host.k3d.internal
+    port: 5433
+    name: temporal
+    visibilityName: temporal_visibility
+    user: airbyte_user
+    password: airbyte_password

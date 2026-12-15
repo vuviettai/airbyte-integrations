@@ -1,0 +1,77 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-egress-config
+  namespace: airbyte
+data:
+  nginx.conf: |
+    events {}
+
+    http {
+
+      server {
+        listen 8080;
+
+        access_log /var/log/nginx/access.log;
+
+        location /hivapi/ {
+          proxy_pass https://newhivinfoqaapi.globits.net/api/;
+
+          proxy_ssl_server_name on;
+          proxy_ssl_verify off;
+
+          proxy_connect_timeout 30s;
+          proxy_read_timeout 120s;
+        }
+
+        location /tiemchungapi/ {
+          proxy_pass https://api-tcdv.vncdc.gov.vn/c12/;
+
+          proxy_ssl_server_name on;
+          proxy_ssl_verify off;
+
+          proxy_connect_timeout 30s;
+          proxy_read_timeout 120s;
+        }
+
+        location /btxhapi/ {
+          proxy_pass https://btxh-api.azinsu.com/open-api/;
+
+          proxy_ssl_server_name on;
+          proxy_ssl_verify off;
+
+          proxy_connect_timeout 30s;
+          proxy_read_timeout 120s;
+        }
+
+        location /nguoikhuyettatapi/ {
+          proxy_pass http://42.1.75.80:10001/api/;
+
+          proxy_ssl_server_name on;
+          proxy_ssl_verify off;
+
+          proxy_connect_timeout 30s;
+          proxy_read_timeout 120s;
+        }
+
+        location /attpapi/ {
+          proxy_pass http://attp-auth.csdlquocgia.com/api/;
+
+          proxy_ssl_server_name on;
+          proxy_ssl_verify off;
+
+          proxy_connect_timeout 30s;
+          proxy_read_timeout 120s;
+        }
+
+        location /ccvcapi/ {
+          proxy_pass https://vnptccvc.vnerp.vn/api/;
+
+          proxy_ssl_server_name on;
+          proxy_ssl_verify off;
+
+          proxy_connect_timeout 30s;
+          proxy_read_timeout 120s;
+        }
+      }
+    }

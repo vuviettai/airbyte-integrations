@@ -1,0 +1,25 @@
+{
+  "record": {"id_field": "id", "status_field": "status", "message_field": "message", "payload_field": "payload", "route_field": "source"},
+  "targets": [
+    {"name": "attp", "url": "${MOCK}/attp/api/ttdl-byt/v1/data/update-status", "streams": ["c12_status"], "route_values": ["ATTP"],
+     "auth": {"type": "LOGIN", "login_url": "${MOCK}/attp/api/auth/login", "login_body": "{\"username\": \"u\", \"password\": \"p\"}"},
+     "body": "{\"successItems\": \"{{items.SUCCESS}}\", \"failedItems\": \"{{items.FAILED}}\"}",
+     "item_success": "{\"id\": \"{{id}}\"}", "item_failed": "{\"id\": \"{{id}}\", \"errorMessage\": \"{{message}}\"}",
+     "rejected_count_path": "failedCount"},
+    {"name": "cbccvc", "url": "${MOCK}/cbccvc/api/integrate/v1/update-status", "streams": ["c12_status"], "route_values": ["CBCCVC"],
+     "mode": "GROUP_BY_STATUS", "status_success_value": "C12_SUCCESS", "status_failed_value": "C12_FAILED",
+     "body": "{\"ids\": \"{{ids}}\", \"trangthaiDongbo\": \"{{status}}\"}", "success_path": "Succeeded"},
+    {"name": "nkt", "url": "${MOCK}/nkt/api/integrate/v1/update-status.mark", "streams": ["c12_status"], "route_values": ["NKT"],
+     "mode": "SINGLE", "status_success_value": "1", "status_failed_value": "0",
+     "body": "{\"Id\": \"{{id}}\", \"TrangThai\": \"{{status|number}}\"}", "success_path": "Succeeded"},
+    {"name": "vncdc_c06", "url": "${MOCK}/vncdc/c12/hoso/nhanketqualamsach", "streams": ["c06_clean"],
+     "body": "{\"data\": \"{{items}}\"}",
+     "item": "{\"maYeuCau\": \"{{id}}\", \"ketQua\": \"{{status}}\", \"loi\": \"{{message}}\", \"cccd\": \"{{record.cccd}}\"}",
+     "status_success_value": "CLEAN", "status_failed_value": "GAVE_UP", "success_path": "code", "success_values": ["200"]},
+    {"name": "deliver", "url": "${MOCK}/target/hoso", "streams": ["documents"], "mode": "SINGLE",
+     "body_type": "TEXT", "content_type": "application/xml", "body": "{{payload}}",
+     "success_path": "Succeeded", "receipt_path": "MaTiepNhan", "on_business_failure": "REJECTED"}
+  ],
+  "delivery": {"batch_records": 3, "max_attempts": 2, "retry_base_seconds": 1, "retry_max_seconds": 5, "log_request_bodies": true},
+  "tracking_database": {"host": "${PGHOST}", "port": ${PGPORT}, "database": "track", "username": "postgres", "password": "e2e", "table": "outbound_delivery"}
+}

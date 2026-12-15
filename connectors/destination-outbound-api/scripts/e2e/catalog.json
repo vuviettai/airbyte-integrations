@@ -1,0 +1,88 @@
+{
+ "streams": [
+  {
+   "stream": {
+    "name": "c12_status",
+    "namespace": "public",
+    "json_schema": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      }
+     },
+     "additionalProperties": true
+    },
+    "supported_sync_modes": [
+     "incremental"
+    ]
+   },
+   "sync_mode": "incremental",
+   "destination_sync_mode": "append_dedup",
+   "primary_key": [
+    [
+     "id"
+    ]
+   ],
+   "generation_id": 1,
+   "minimum_generation_id": 0,
+   "sync_id": 1
+  },
+  {
+   "stream": {
+    "name": "c06_clean",
+    "namespace": "public",
+    "json_schema": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      }
+     },
+     "additionalProperties": true
+    },
+    "supported_sync_modes": [
+     "incremental"
+    ]
+   },
+   "sync_mode": "incremental",
+   "destination_sync_mode": "append_dedup",
+   "primary_key": [
+    [
+     "id"
+    ]
+   ],
+   "generation_id": 1,
+   "minimum_generation_id": 0,
+   "sync_id": 1
+  },
+  {
+   "stream": {
+    "name": "documents",
+    "namespace": "public",
+    "json_schema": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      }
+     },
+     "additionalProperties": true
+    },
+    "supported_sync_modes": [
+     "incremental"
+    ]
+   },
+   "sync_mode": "incremental",
+   "destination_sync_mode": "append_dedup",
+   "primary_key": [
+    [
+     "id"
+    ]
+   ],
+   "generation_id": 1,
+   "minimum_generation_id": 0,
+   "sync_id": 1
+  }
+ ]
+}

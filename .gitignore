@@ -1,0 +1,20 @@
+# build output
+build/
+.gradle/
+*.class
+__pycache__/
+.idea/
+.DS_Store
+
+# local backups
+*.bak-*
+.legacy-bak-*/
+# secrets / machine-specific deployment state
+.env
+.env.*
+!.env.example
+!.env.dev
+**/kubeconfig*.yaml
+**/.kubeconfig
+deployment/k3s/values.rendered.yaml
+deployment/k3s/production/*.zip

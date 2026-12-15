@@ -1,0 +1,165 @@
+# Template consumed via envsubst (see Makefile's `render-values` target).
+# Copy .env.example to .env (keep DEPLOY_ENV=local to use the Postgres
+# started from docker-compose-dbs.yml, or set DEPLOY_ENV=production and
+# fill in the real external PG_* values), then run:
+#   make install
+#
+# Same template for both DEPLOY_ENV=local and DEPLOY_ENV=production — only
+# the PG_* values coming from .env differ.
+#
+# Schema matches the vendored chart in production/airbyte (global.database
+# has no sslMode field in this chart version — TLS for Temporal is handled
+# below).
+
+global:
+  database:
+    type: external
+    host: ${PG_HOST}
+    port: ${PG_PORT}
+    name: ${PG_DB_NAME}
+    user: ${PG_USER}
+    password: ${PG_PASSWORD}
+
+  # Default (cookieSecureSetting: true) marks the auth/session cookie as
+  # "Secure", which browsers silently refuse to store/send over plain HTTP.
+  # Since this host has no TLS in front of the webapp (port-forward /
+  # api-egress are both plain HTTP), keep this false or login will loop.
+  # Flip to true once a real HTTPS reverse proxy sits in front of Airbyte.
+  auth:
+    security:
+      cookieSecureSetting: ${COOKIE_SECURE}
+
+  # Tài nguyên cho sync job, để chạy được ~20 connection trên 1 host. Giữ
+  # đồng bộ với production/abctl-values-resources.yaml (bản đang chạy trên
+  # cmcdatagw).
+  # Mức dùng THẬT đo lúc sync btxh_nkt (2026-10-22, crictl stats):
+  #   source-declarative-manifest ~107MB, orchestrator ~196MB,
+  #   destination-mysql ~325MB; CPU gần như 0, chỉ vọt 0.2-1 core vài giây
+  #   khi có batch. => 1 sync dùng thật ~650MB.
+  # Requests là phần k8s GIỮ CHỖ khi xếp lịch, limits là trần tiêu thụ. Mức
+  # dưới đây giữ chỗ 0.2 CPU + 768Mi / sync => 20 sync = 4 CPU + 15Gi.
+  # Container nào bị OOMKilled thì tăng memory.limit của container đó.
+  workloads:
+    resources:
+      # false: không để registry ghi đè bằng mức riêng của từng connector.
+      useConnectorResourceDefaults: false
+      # source + destination trong pod replication
+      mainContainer:
+        cpu:
+          request: "50m"
+          limit: "1"
+        memory:
+          request: "256Mi"
+          limit: "1Gi"
+      # orchestrator (cũng dùng cho init container của pod replication)
+      replication:
+        cpu:
+          request: "100m"
+          limit: "1"
+        memory:
+          request: "256Mi"
+          limit: "1Gi"
+      sidecar:
+        cpu:
+          request: "50m"
+          limit: "500m"
+        memory:
+          request: "128Mi"
+          limit: "512Mi"
+
+postgresql:
+  enabled: false
+
+# This host showed heavy disk I/O wait (load average >> nproc while %CPU
+# was mostly idle) while all these JVM-heavy pods started/restarted
+# together - the chart's default probes (server: ~60s grace; worker /
+# workload-launcher: timeoutSeconds=1) are too tight for that, so k8s kills
+# containers mid-startup, which triggers another JVM cold start and makes
+# the I/O contention worse (self-reinforcing crash loop). Give them much
+# more slack; tighten back down once the cluster has been stable a while.
+server:
+  livenessProbe:
+    initialDelaySeconds: 120
+    timeoutSeconds: 10
+    failureThreshold: 6
+  readinessProbe:
+    initialDelaySeconds: 60
+    timeoutSeconds: 10
+    failureThreshold: 6
+
+worker:
+  # Mặc định chỉ 5 sync chạy song song, phần còn lại xếp hàng.
+  maxSyncWorkers: 20
+  livenessProbe:
+    initialDelaySeconds: 120
+    timeoutSeconds: 10
+    failureThreshold: 6
+  readinessProbe:
+    initialDelaySeconds: 60
+    timeoutSeconds: 10
+    failureThreshold: 6
+
+workloadLauncher:
+  # Số pod job được launch song song.
+  parallelism: 20
+  livenessProbe:
+    initialDelaySeconds: 120
+    timeoutSeconds: 10
+    failureThreshold: 6
+  readinessProbe:
+    initialDelaySeconds: 60
+    timeoutSeconds: 10
+    failureThreshold: 6
+
+# MinIO closed anonymous pulls on BOTH docker.io/minio/minio and its quay.io
+# mirror (401 to anonymous clients as of 2026-09-24, repo-wide, every tag).
+# Airbyte re-hosts this exact same historical release under their own
+# Docker Hub namespace instead (already the default in chart 2.3.0+) - same
+# image bytes, so the chart's hardcoded `mc config host add` hook script
+# (old mc CLI syntax) still works.
+minio:
+  image:
+    repository: docker.io/airbyte/minio
+    tag: RELEASE.2023-11-20T22-40-07Z
+
+temporal:
+  enabled: true
+
+  # true (default): every pod start re-runs create-database + setup-schema +
+  # update-schema, which needs an initial connection to the "postgres" or
+  # "defaultdb" admin database (regardless of whether temporal/
+  # temporal_visibility already exist) plus PG_USER having CREATEDB.
+  #
+  # Once Temporal has successfully bootstrapped at least once (both
+  # databases + schema exist), you can flip this to `false` and revoke
+  # CREATEDB (`ALTER ROLE ... NOCREATEDB`) - steady-state pods then connect
+  # straight to temporal/temporal_visibility, no admin-db access needed.
+  # Re-enable temporarily (true) for any future Temporal version upgrade
+  # that requires a schema migration.
+  autoSetup: true
+
+  # Falls back to global.database's host/port via the shared DATABASE_HOST /
+  # DATABASE_PORT config keys even if omitted; kept explicit for clarity.
+  # Temporal auto-creates its own "temporal" / "temporal_visibility"
+  # databases on first boot using this same user, so PG_USER needs CREATEDB.
+  database:
+    engine: postgres12
+    host: ${PG_HOST}
+    port: ${PG_PORT}
+    user: ${PG_USER}
+    password: ${PG_PASSWORD}
+
+  # The chart force-enables Postgres TLS for Temporal whenever
+  # global.database.type=external (airbyte.temporal.database.tlsEnabled),
+  # regardless of whether the target Postgres actually terminates TLS.
+  # These overrides (env list; last-defined wins over the chart's own
+  # configmap-sourced entries) put it back under our control.
+  extraEnv:
+    - name: SQL_TLS_ENABLED
+      value: "${PG_TLS_ENABLED}"
+    - name: SQL_TLS_DISABLE_HOST_VERIFICATION
+      value: "${PG_TLS_DISABLE_HOST_VERIFICATION}"
+    - name: POSTGRES_TLS_ENABLED
+      value: "${PG_TLS_ENABLED}"
+    - name: POSTGRES_TLS_DISABLE_HOST_VERIFICATION
+      value: "${PG_TLS_DISABLE_HOST_VERIFICATION}"

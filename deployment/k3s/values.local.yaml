@@ -1,0 +1,15 @@
+# Local dev values - used as-is (no envsubst). Postgres is the chart's own
+# bundled `postgresql` subchart (a pod inside this cluster, enabled by
+# default) instead of an external database, so there is no host/port/
+# networking to configure for local dev at all.
+minio:
+  image:
+    # MinIO closed anonymous pulls on BOTH docker.io/minio/minio and its
+    # quay.io mirror (401 to anonymous clients as of 2026-09-24, repo-wide,
+    # every tag). Airbyte re-hosts this exact same historical release under
+    # their own Docker Hub namespace instead (already the default in chart
+    # 2.3.0+) - same image bytes, so the chart's hardcoded `mc config host
+    # add` hook script (old mc CLI syntax) still works, unlike newer mc
+    # builds from other mirrors which dropped that command.
+    repository: docker.io/airbyte/minio
+    tag: RELEASE.2023-11-20T22-40-07Z

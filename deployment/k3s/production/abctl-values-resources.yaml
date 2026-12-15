@@ -1,0 +1,73 @@
+# Values cho server cmcdatagw (Airbyte cài bằng abctl, chart 2.2.0), thay
+# cho /root/airbyte-values-resources.yaml. Áp dụng:
+#   abctl local install --values /root/airbyte-values-resources.yaml
+#
+# Mức dùng THẬT đo lúc sync btxh_nkt (job 453, 2026-10-22) qua crictl stats:
+#   source-declarative-manifest ~107MB, orchestrator ~196MB,
+#   destination-mysql ~325MB; CPU gần như 0, chỉ vọt lên 0.2–1 core vài giây
+#   khi có batch (phần lớn thời gian chờ API trả về).
+# => 1 sync dùng thật ~650MB RAM, nhưng mức cũ (250m/1Gi source + 250m/1Gi
+# destination + 250m/512Mi orchestrator) giữ chỗ 0.75 CPU + 2.5Gi mỗi sync:
+# với node 8 CPU thì chỉ xếp lịch được ~8 sync cùng lúc. Mức dưới đây giữ chỗ
+# 0.2 CPU + 768Mi mỗi sync => 20 sync = 4 CPU + 15Gi.
+# Container nào bị OOMKilled thì tăng memory.limit của container đó.
+global:
+  # Server chạy HTTP (không TLS): cookie "Secure" sẽ bị trình duyệt bỏ, không
+  # đăng nhập được. abctl chỉ tự thêm giá trị này khi có --insecure-cookies,
+  # nên giữ luôn ở đây để mọi lần install đều có.
+  auth:
+    security:
+      cookieSecureSetting: "false"
+  workloads:
+    resources:
+      useConnectorResourceDefaults: false
+      # source + destination trong pod replication
+      mainContainer:
+        cpu:
+          request: "50m"
+          limit: "1"
+        memory:
+          request: "256Mi"
+          limit: "1Gi"
+      # orchestrator (cũng dùng cho init container của pod replication)
+      replication:
+        cpu:
+          request: "100m"
+          limit: "1"
+        memory:
+          request: "256Mi"
+          limit: "1Gi"
+      sidecar:
+        cpu:
+          request: "50m"
+          limit: "2"
+        memory:
+          request: "128Mi"
+          limit: "512Mi"
+
+# CA bundle riêng cho manifest-server (Connector Builder), lấy từ configmap
+# manifest-server-ca-bundle tạo tay trên cluster (có thêm CA các API .gov.vn
+# không gửi đủ chain). Trước đây chỉ patch tay vào deployment nên lần upgrade
+# 2026-10-23 làm mất mount => Builder lỗi "invalid path: /custom-ca/cacert.pem".
+manifestServer:
+  extraEnv:
+    - name: REQUESTS_CA_BUNDLE
+      value: /custom-ca/cacert.pem
+    - name: SSL_CERT_FILE
+      value: /custom-ca/cacert.pem
+  extraVolumes:
+    - name: custom-ca
+      configMap:
+        name: manifest-server-ca-bundle
+  extraVolumeMounts:
+    - name: custom-ca
+      mountPath: /custom-ca
+      readOnly: true
+
+# Mặc định chỉ 5 sync chạy song song, phần còn lại xếp hàng chờ.
+worker:
+  maxSyncWorkers: 20
+
+# Số pod job (check/discover/sync) được launch song song (mặc định 10).
+workloadLauncher:
+  parallelism: 20

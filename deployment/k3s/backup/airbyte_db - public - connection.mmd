@@ -1,0 +1,29 @@
+erDiagram
+    CONNECTION {
+        string id
+    }
+    ACTOR_CATALOG {
+        string id
+    }
+    ACTOR {
+        string id
+    }
+    CONNECTION_OPERATION {
+        string id
+    }
+    STATE {
+        string id
+    }
+    NOTIFICATION_CONFIGURATION {
+        string id
+    }
+    
+
+    CONNECTION ||--o{ CONNECTION_OPERATION : "connection_operation_connection_id_fkey"
+    CONNECTION ||--o{ STATE : "state_connection_id_fkey"
+    CONNECTION ||--o{ NOTIFICATION_CONFIGURATION : "notification_configuration_connection_id_fkey"
+    
+    ACTOR_CATALOG ||--o{ CONNECTION : "connection_actor_catalog_id_fk"
+    ACTOR_CATALOG ||--o{ CONNECTION : "connection_destination_catalog_id_fkey"
+    ACTOR ||--o{ CONNECTION : "connection_destination_id_fkey"
+    ACTOR ||--o{ CONNECTION : "connection_source_id_fkey"

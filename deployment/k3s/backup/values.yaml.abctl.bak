@@ -1,0 +1,37 @@
+global:
+  database:
+    type: external
+    host: host.docker.internal
+    port: 5432
+    name: airbyte_db
+    user: airbyte_user
+    password: airbyte_password
+    sslMode: disable
+
+postgresql:
+  enabled: false
+
+temporal:
+  enabled: true
+  postgresql:
+    enabled: false
+
+  database:
+    engine: postgres12
+    host: host.docker.internal
+    port: 5432
+    name: temporal
+    visibilityName: temporal_visibility
+    user: airbyte_user
+    password: airbyte_password
+    sslMode: disable
+
+  extraEnv:
+    - name: DB
+      value: postgres12
+    - name: SQL_TLS_ENABLED
+      value: "false"
+    - name: SQL_TLS_DISABLE_HOST_VERIFICATION
+      value: "true"
+    - name: POSTGRES_TLS_ENABLED
+      value: "false"

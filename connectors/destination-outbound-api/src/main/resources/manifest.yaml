@@ -1,0 +1,412 @@
+# Required by the declarative model only: the connector's own check (OutboundApiChecker, @Primary) replaces it and
+# checks the tracking database and every LOGIN target instead.
+checker:
+  type: HttpRequestChecker
+  requester:
+    type: HttpRequester
+    url: '{{ config["targets"][0]["url"] }}'
+    method: GET
+spec:
+  connection_specification:
+    "$schema": http://json-schema.org/draft-07/schema#
+    title: Outbound API Destination Specification
+    description:
+      Delivers the records of each stream to one or more HTTP targets (fan-out) and keeps a per-target,
+      per-record delivery ledger with retry. Use it to push documents to a receiving system, or to report
+      processing statuses (sent / cleaned / failed) back to the source systems.
+    type: object
+    additionalProperties: true
+    required:
+      - targets
+      - tracking_database
+    properties:
+      record:
+        title: Record Mapping
+        description: Which columns of the incoming records carry the id, status, message, payload and route.
+        order: 0
+        type: object
+        additionalProperties: true
+        properties:
+          id_field:
+            type: string
+            title: Id Field
+            description: Column with the record's business key (sent to the target, used for dedupe and tracking).
+            default: id
+            order: 0
+          status_field:
+            type: string
+            title: Status Field
+            description:
+              Optional column with the record's own processing status (e.g. SUCCESS / FAILED, CLEAN / GAVE_UP).
+              Leave empty when every record is a success item.
+            order: 1
+          success_values:
+            type: array
+            items:
+              type: string
+            title: Success Values
+            description: Values of Status Field meaning success (case-insensitive); anything else is a failed item.
+            default: [SUCCESS, CLEAN, OK, "1", "TRUE"]
+            order: 2
+          message_field:
+            type: string
+            title: Message Field
+            description: Optional column with an error / result message (e.g. sent as errorMessage for failed items).
+            order: 3
+          payload_field:
+            type: string
+            title: Payload Field
+            description:
+              Optional column with a ready-made payload (JSON value or JSON/XML text), available to templates as
+              {{payload}}.
+            order: 4
+          route_field:
+            type: string
+            title: Route Field
+            description: Optional column whose value picks the target(s) - matched against each target's Route Values.
+            order: 5
+          hash_exclude_fields:
+            type: array
+            items:
+              type: string
+            title: Hash Exclude Fields
+            description:
+              Columns left out of the change hash, e.g. an extraction timestamp - so re-reading an unchanged record
+              is not re-sent.
+            order: 6
+      targets:
+        title: Targets
+        description: The HTTP endpoints records are delivered to. Every record goes to every target that takes it.
+        order: 1
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: true
+          required:
+            - name
+            - url
+            - body
+          properties:
+            name:
+              type: string
+              title: Name
+              description: Unique short name (kept in the tracking table - do not rename once in use).
+              order: 0
+            url:
+              type: string
+              title: URL
+              description: Full endpoint URL. May use {{id}} / {{record.x}} in mode SINGLE.
+              order: 1
+            method:
+              type: string
+              title: HTTP Method
+              enum: [POST, PUT, PATCH]
+              default: POST
+              order: 2
+            content_type:
+              type: string
+              title: Content Type
+              default: application/json
+              order: 3
+            headers:
+              type: string
+              title: Extra Headers
+              description: 'JSON object, e.g. {"X-Api-Key": "..."}'
+              order: 4
+            auth:
+              type: object
+              title: Authentication
+              order: 5
+              additionalProperties: true
+              properties:
+                type:
+                  type: string
+                  title: Type
+                  enum: [NONE, BEARER, LOGIN]
+                  default: NONE
+                  order: 0
+                token:
+                  type: string
+                  title: Token
+                  description: Static token (BEARER).
+                  airbyte_secret: true
+                  order: 1
+                header:
+                  type: string
+                  title: Header
+                  default: Authorization
+                  order: 2
+                prefix:
+                  type: string
+                  title: Prefix
+                  description: Put before the token; empty for a raw token.
+                  default: "Bearer "
+                  order: 3
+                login_url:
+                  type: string
+                  title: Login URL
+                  description: LOGIN - endpoint POSTed to get a token (cached, renewed on expiry or on 401/403).
+                  order: 4
+                login_body:
+                  type: string
+                  title: Login Body
+                  description: 'LOGIN - JSON body, e.g. {"username": "...", "password": "..."}'
+                  airbyte_secret: true
+                  order: 5
+                token_path:
+                  type: string
+                  title: Token Path
+                  description: Dot path of the token in the login response.
+                  default: accessToken
+                  order: 6
+                expires_in_path:
+                  type: string
+                  title: Expires-In Path
+                  default: expiresIn
+                  order: 7
+                token_ttl_seconds:
+                  type: integer
+                  title: Token TTL (seconds)
+                  description: Used when the login response has no expiry.
+                  default: 3000
+                  order: 8
+            streams:
+              type: array
+              items:
+                type: string
+              title: Streams
+              description: Streams this target takes; empty = every stream.
+              order: 6
+            route_values:
+              type: array
+              items:
+                type: string
+              title: Route Values
+              description: Values of the record's Route Field this target takes; empty = any.
+              order: 7
+            mode:
+              type: string
+              title: Mode
+              description:
+                BATCH - up to Max Items per request ({{items}}, {{items.SUCCESS}}, {{items.FAILED}}, {{ids}});
+                GROUP_BY_STATUS - one request per status ({{status}} + {{ids}});
+                SINGLE - one request per record ({{id}}, {{status}}, {{message}}, {{payload}}, {{record.x}}).
+              enum: [BATCH, GROUP_BY_STATUS, SINGLE]
+              default: BATCH
+              order: 8
+            max_items:
+              type: integer
+              title: Max Items per Request
+              default: 100
+              order: 9
+            body_type:
+              type: string
+              title: Body Type
+              description: JSON template, or TEXT (raw text, e.g. an XML payload; mode SINGLE only).
+              enum: [JSON, TEXT]
+              default: JSON
+              order: 10
+            body:
+              type: string
+              title: Body Template
+              description:
+                'Request body. A string that is only a placeholder becomes a typed value, e.g.
+                {"ids": "{{ids}}", "trangthai": "{{status}}"}.'
+              order: 11
+            item:
+              type: string
+              title: Item Template
+              description: 'Shape of one element of {{items}}, e.g. {"id": "{{id}}", "errorMessage": "{{message}}"}.'
+              order: 12
+            item_success:
+              type: string
+              title: Success Item Template
+              description: Shape of one element of {{items.SUCCESS}} (defaults to Item Template).
+              order: 13
+            item_failed:
+              type: string
+              title: Failed Item Template
+              description: Shape of one element of {{items.FAILED}} (defaults to Item Template).
+              order: 14
+            status_success_value:
+              type: string
+              title: Status Value for Success
+              description: What {{status}} renders as for success items (e.g. C12_SUCCESS, 1).
+              default: SUCCESS
+              order: 15
+            status_failed_value:
+              type: string
+              title: Status Value for Failure
+              default: FAILED
+              order: 16
+            success_path:
+              type: string
+              title: Success Path
+              description: Dot path in the JSON response that must hold a Success Value (e.g. Succeeded); empty = HTTP 2xx is enough.
+              order: 17
+            success_values:
+              type: array
+              items:
+                type: string
+              title: Success Values
+              default: ["true"]
+              order: 18
+            rejected_count_path:
+              type: string
+              title: Rejected Count Path
+              description: Dot path of a "not updated" counter (e.g. failedCount) - logged with the call.
+              order: 19
+            receipt_path:
+              type: string
+              title: Receipt Path
+              description: Dot path of a receipt id kept per record (e.g. MaTiepNhan).
+              order: 20
+            retry_on_http:
+              type: string
+              title: Retry on HTTP Statuses
+              description: Statuses answered with a retry; other non-2xx are rejected. 401/403 always retry.
+              default: 408,425,429,500-599
+              order: 21
+            on_business_failure:
+              type: string
+              title: On Business Failure
+              description: A 2xx whose Success Path says no - retry (bounded by Max Attempts) or reject at once.
+              enum: [RETRY, REJECTED]
+              default: RETRY
+              order: 22
+            timeout_seconds:
+              type: integer
+              title: Timeout (seconds)
+              default: 30
+              order: 23
+            max_in_flight:
+              type: integer
+              title: Parallel Requests
+              default: 4
+              order: 24
+            insecure_tls:
+              type: boolean
+              title: Trust Any TLS Certificate
+              description: Only for internal endpoints with self-signed certificates.
+              default: false
+              order: 25
+      delivery:
+        title: Delivery
+        order: 2
+        type: object
+        additionalProperties: true
+        properties:
+          batch_records:
+            type: integer
+            title: Records per Batch
+            description: Records delivered and recorded before Airbyte checkpoints them.
+            default: 500
+            order: 0
+          max_attempts:
+            type: integer
+            title: Max Attempts
+            description: Attempts per record and target before it is GAVE_UP.
+            default: 6
+            order: 1
+          retry_base_seconds:
+            type: integer
+            title: Retry Base Delay (seconds)
+            description: Delay doubles each attempt (60, 120, 240, ...).
+            default: 60
+            order: 2
+          retry_max_seconds:
+            type: integer
+            title: Retry Max Delay (seconds)
+            default: 3600
+            order: 3
+          retry_pass_limit:
+            type: integer
+            title: Retries per Sync
+            description: Due retries re-sent at the start of each sync (0 = none).
+            default: 2000
+            order: 4
+          dedupe:
+            type: boolean
+            title: Skip Unchanged Records
+            description: Do not resend a record already delivered (or waiting to retry) with the same content.
+            default: true
+            order: 5
+          log_request_bodies:
+            type: boolean
+            title: Log Request Bodies
+            description: Keep request bodies in the call log table (may contain personal data).
+            default: false
+            order: 6
+      tracking_database:
+        title: Tracking Database
+        description:
+          Database for the delivery ledger (<table>) and call log (<table>_call), created if missing.
+          Independent of the source database.
+        order: 3
+        type: object
+        additionalProperties: true
+        required:
+          - host
+          - database
+          - username
+          - password
+        properties:
+          db_type:
+            type: string
+            title: Database Type
+            enum: [POSTGRES, MYSQL]
+            default: POSTGRES
+            order: 0
+          host:
+            type: string
+            title: Host
+            order: 1
+          port:
+            type: integer
+            title: Port
+            description: Defaults to 5432 (PostgreSQL) / 3306 (MySQL).
+            order: 2
+          database:
+            type: string
+            title: Database
+            order: 3
+          schema:
+            type: string
+            title: Schema
+            description: PostgreSQL only.
+            default: public
+            order: 4
+          table:
+            type: string
+            title: Ledger Table
+            default: outbound_delivery
+            order: 5
+          username:
+            type: string
+            title: Username
+            order: 6
+          password:
+            type: string
+            title: Password
+            airbyte_secret: true
+            always_show: true
+            order: 7
+discover:
+  type: CompositeCatalogOperations
+  operations:
+    - type: StaticCatalogOperation
+      object_name: records
+      destination_import_mode:
+        type: Upsert
+      schema:
+        type: object
+        required:
+          - id
+        additionalProperties: true
+        properties:
+          id:
+            type: string
+            description: Business key (the actual column is record.id_field).
+      matching_keys:
+        - - id

@@ -1,0 +1,2 @@
+FROM airbyte/source-declarative-manifest:7.23.7-bak-20261118
+COPY sitecustomize.py /usr/local/lib/python3.13/site-packages/sitecustomize.py

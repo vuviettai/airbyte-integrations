@@ -1,0 +1,19 @@
+{"type": "RECORD", "record": {"stream": "c12_status", "namespace": "public", "emitted_at": 1765800000000, "data": {"id": "A1", "status": "SUCCESS", "source": "ATTP"}}}
+{"type": "RECORD", "record": {"stream": "c12_status", "namespace": "public", "emitted_at": 1765800000000, "data": {"id": "A2", "status": "FAILED", "message": "Sai định dạng ngày sinh", "source": "ATTP"}}}
+{"type": "RECORD", "record": {"stream": "c12_status", "namespace": "public", "emitted_at": 1765800000000, "data": {"id": "A3", "status": "SUCCESS", "source": "ATTP"}}}
+{"type": "RECORD", "record": {"stream": "c12_status", "namespace": "public", "emitted_at": 1765800000000, "data": {"id": "C1", "status": "SUCCESS", "source": "CBCCVC"}}}
+{"type": "RECORD", "record": {"stream": "c12_status", "namespace": "public", "emitted_at": 1765800000000, "data": {"id": "C2", "status": "REJECTED", "message": "BYT từ chối", "source": "CBCCVC"}}}
+{"type": "RECORD", "record": {"stream": "c12_status", "namespace": "public", "emitted_at": 1765800000000, "data": {"id": "N1", "status": "SUCCESS", "source": "NKT"}}}
+{"type": "RECORD", "record": {"stream": "c12_status", "namespace": "public", "emitted_at": 1765800000000, "data": {"id": "N2", "status": "FAILED", "source": "NKT"}}}
+{"type": "RECORD", "record": {"stream": "c12_status", "namespace": "public", "emitted_at": 1765800000000, "data": {"id": "X1", "status": "SUCCESS", "source": "UNKNOWN"}}}
+{"type": "RECORD", "record": {"stream": "c06_clean", "namespace": "public", "emitted_at": 1765800000000, "data": {"id": "YC-1", "status": "CLEAN", "cccd": "001090000001"}}}
+{"type": "RECORD", "record": {"stream": "c06_clean", "namespace": "public", "emitted_at": 1765800000000, "data": {"id": "YC-2", "status": "GAVE_UP", "message": "Không khớp C06", "cccd": "001090000002"}}}
+{"type": "RECORD", "record": {"stream": "documents", "namespace": "public", "emitted_at": 1765800000000, "data": {"id": "D1", "payload": "<HoSo><Id>D1</Id></HoSo>"}}}
+{"type": "RECORD", "record": {"stream": "documents", "namespace": "public", "emitted_at": 1765800000000, "data": {"id": "D2", "payload": "<HoSo><Id>D2</Id>RETRY_ME</HoSo>"}}}
+{"type": "RECORD", "record": {"stream": "documents", "namespace": "public", "emitted_at": 1765800000000, "data": {"id": "D3", "payload": "<HoSo><Id>D3</Id>REJECT_ME</HoSo>"}}}
+{"type": "STATE", "state": {"type": "STREAM", "stream": {"stream_descriptor": {"name": "c12_status", "namespace": "public"}, "stream_state": {"cursor": "1"}}, "sourceStats": {"recordCount": 0}}}
+{"type": "STATE", "state": {"type": "STREAM", "stream": {"stream_descriptor": {"name": "c06_clean", "namespace": "public"}, "stream_state": {"cursor": "1"}}, "sourceStats": {"recordCount": 0}}}
+{"type": "STATE", "state": {"type": "STREAM", "stream": {"stream_descriptor": {"name": "documents", "namespace": "public"}, "stream_state": {"cursor": "1"}}, "sourceStats": {"recordCount": 0}}}
+{"type": "TRACE", "trace": {"type": "STREAM_STATUS", "emitted_at": 1765800000000, "stream_status": {"stream_descriptor": {"name": "c12_status", "namespace": "public"}, "status": "COMPLETE"}}}
+{"type": "TRACE", "trace": {"type": "STREAM_STATUS", "emitted_at": 1765800000000, "stream_status": {"stream_descriptor": {"name": "c06_clean", "namespace": "public"}, "status": "COMPLETE"}}}
+{"type": "TRACE", "trace": {"type": "STREAM_STATUS", "emitted_at": 1765800000000, "stream_status": {"stream_descriptor": {"name": "documents", "namespace": "public"}, "status": "COMPLETE"}}}

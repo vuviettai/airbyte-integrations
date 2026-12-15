@@ -1,0 +1,191 @@
+CLUSTER_NAME=airbyte-abctl
+NAMESPACE=airbyte-abctl
+KUBECONFIG_PATH=$(HOME)/.airbyte/abctl/abctl.kubeconfig
+
+.PHONY: install setup_api_egress reload_api_egress verify_api_egress logs_api_egress logs_worker logs_connectors
+
+######################################
+# Default
+######################################
+
+all: install setup_api_egress
+	@echo "======================================"
+	@echo " Setup completed"
+	@echo "======================================"
+	@echo ""
+	@echo "Gateway endpoint inside cluster:"
+	@echo "http://api-egress.airbyte-abctl.svc.cluster.local"
+	@echo ""
+	@echo "Example Airbyte connector base URL:"
+	@echo "http://api-egress/hivapi"
+	@echo ""
+
+######################################
+# Install Airbyte if cluster not ready
+######################################
+
+install:
+	@echo "======================================"
+	@echo " Checking Airbyte cluster"
+	@echo "======================================"
+	@CLUSTER_EXISTS=false; \
+	CLUSTER_RUNNING=false; \
+	if kind get clusters | grep -q "$(CLUSTER_NAME)"; then \
+		CLUSTER_EXISTS=true; \
+		echo "Cluster exists"; \
+		if docker ps | grep -q "$(CLUSTER_NAME)-control-plane"; then \
+			CLUSTER_RUNNING=true; \
+			echo "Cluster is running"; \
+		else \
+			echo "Cluster exists but not running"; \
+		fi; \
+	else \
+		echo "Cluster does not exist"; \
+	fi; \
+	echo "======================================"; \
+	echo " Installing Airbyte (if needed)"; \
+	echo "======================================"; \
+	if [ "$$CLUSTER_EXISTS" = false ] || [ "$$CLUSTER_RUNNING" = false ]; then \
+		echo "Installing Airbyte with abctl..."; \
+		abctl local install --values values.yaml; \
+	else \
+		echo "Skipping install (cluster already running)"; \
+	fi; \
+	echo "======================================"; \
+	echo " Configure kubectl credentials"; \
+	echo "======================================"; \
+	abctl local credentials; \
+	echo "======================================"; \
+	echo " Waiting for Airbyte deployments"; \
+	echo "======================================"; \
+	kubectl --kubeconfig $(KUBECONFIG_PATH) wait \
+	--for=condition=available \
+	deployment \
+	--all \
+	-n $(NAMESPACE) \
+	--timeout=600s
+
+######################################
+# Deploy API Egress Gateway
+######################################
+
+setup_api_egress:
+	@echo "======================================"
+	@echo " Deploying API egress gateway"
+	@echo "======================================"
+	kubectl --kubeconfig $(KUBECONFIG_PATH) apply -f nginx-config.yaml
+	kubectl --kubeconfig $(KUBECONFIG_PATH) apply -f nginx-deployment.yaml
+	$(MAKE) reload_api_egress
+	$(MAKE) verify_api_egress
+
+######################################
+# Reload gateway
+######################################
+
+reload_api_egress:
+	@echo "======================================"
+	@echo " Reloading api-egress"
+	@echo "======================================"
+	kubectl --kubeconfig $(KUBECONFIG_PATH) -n $(NAMESPACE) apply -f nginx-config.yaml
+	kubectl --kubeconfig $(KUBECONFIG_PATH) rollout restart deployment/api-egress -n $(NAMESPACE)
+	kubectl --kubeconfig $(KUBECONFIG_PATH) rollout status deployment/api-egress -n $(NAMESPACE)
+
+######################################
+# Verify gateway pod
+######################################
+
+verify_api_egress:
+	@echo "======================================"
+	@echo " Verifying api-egress pod"
+	@echo "======================================"
+	@API_POD=$$(kubectl --kubeconfig $(KUBECONFIG_PATH) get pods -n $(NAMESPACE) \
+	-l app=api-egress \
+	-o jsonpath="{.items[0].metadata.name}" 2>/dev/null); \
+	if [ -z "$$API_POD" ]; then \
+		echo "ERROR: api-egress pod not found"; \
+		exit 1; \
+	fi; \
+	STATUS=$$(kubectl --kubeconfig $(KUBECONFIG_PATH) get pod $$API_POD -n $(NAMESPACE) \
+	-o jsonpath="{.status.phase}"); \
+	if [ "$$STATUS" = "Running" ]; then \
+		echo "SUCCESS: api-egress pod is running ($$API_POD)"; \
+	else \
+		echo "ERROR: api-egress pod status = $$STATUS"; \
+		kubectl --kubeconfig $(KUBECONFIG_PATH) describe pod $$API_POD -n $(NAMESPACE); \
+		exit 1; \
+	fi
+
+status:
+	kubectl --kubeconfig $(KUBECONFIG_PATH) get pods -n $(NAMESPACE)
+
+# port-forward:
+# 	@echo "======================================"
+# 	@echo " Port forwarding airbyte-db to localhost:5432"
+# 	@echo "======================================"
+# 	kubectl --kubeconfig $(KUBECONFIG_PATH) port-forward -n $(NAMESPACE) svc/airbyte-db-svc 5432:5432
+	
+######################################
+# Logs
+######################################
+
+logs_api_egress:
+	@echo "======================================"
+	@echo " API Egress Logs"
+	@echo "======================================"
+	@POD=$$(KUBECONFIG=$(KUBECONFIG_PATH) kubectl get pod -n $(NAMESPACE) \
+	-l app=api-egress \
+	-o jsonpath="{.items[0].metadata.name}"); \
+	if [ -z "$$POD" ]; then \
+		echo "api-egress pod not found"; \
+		exit 1; \
+	fi; \
+	KUBECONFIG=$(KUBECONFIG_PATH) kubectl logs -f $$POD -n $(NAMESPACE)
+
+logs_worker:
+	@echo "======================================"
+	@echo " Airbyte Worker Logs"
+	@echo "======================================"
+	@POD=$$(KUBECONFIG=$(KUBECONFIG_PATH) kubectl get pod -n $(NAMESPACE) \
+	-l app.kubernetes.io/name=airbyte-worker \
+	-o jsonpath="{.items[0].metadata.name}"); \
+	if [ -z "$$POD" ]; then \
+		echo "worker pod not found"; \
+		exit 1; \
+	fi; \
+	KUBECONFIG=$(KUBECONFIG_PATH) kubectl logs -f $$POD -n $(NAMESPACE)
+
+logs_connectors:
+	@echo "======================================"
+	@echo " Connector Pods"
+	@echo "======================================"
+	KUBECONFIG=$(KUBECONFIG_PATH) kubectl get pods -n $(NAMESPACE) | grep source || true
+	KUBECONFIG=$(KUBECONFIG_PATH) kubectl get pods -n $(NAMESPACE) | grep destination || true
+
+
+start: install setup_api_egress status
+######################################
+# Uninstall Airbyte
+######################################
+
+uninstall:
+	@echo "======================================"
+	@echo " Uninstalling Airbyte"
+	@echo "======================================"
+
+	@echo "Removing API egress resources..."
+	-kubectl --kubeconfig $(KUBECONFIG_PATH) delete -f nginx-deployment.yaml --ignore-not-found
+	-kubectl --kubeconfig $(KUBECONFIG_PATH) delete -f nginx-config.yaml --ignore-not-found
+
+	@echo "Running abctl uninstall..."
+	-abctl local uninstall || true
+
+	@echo "Deleting kind cluster if still exists..."
+	-kind delete cluster --name $(CLUSTER_NAME) || true
+
+	@echo "Cleaning kubeconfig..."
+	-rm -f $(KUBECONFIG_PATH)
+
+	@echo "======================================"
+	@echo " Airbyte uninstall completed"
+	@echo "======================================"
+		

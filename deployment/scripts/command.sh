@@ -1,0 +1,1 @@
+kubectl -n airbyte-abctl logs deploy/airbyte-abctl-manifest-server -f
